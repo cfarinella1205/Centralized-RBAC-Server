@@ -1,0 +1,24 @@
+# Repository-root safety net.
+#
+# The source tree under src/ has its own .gitignore covering build artifacts
+# and runtime files. This file exists so that a secret or environment file
+# created at the repository root -- by running a command from the wrong
+# directory, for example -- still cannot be committed by accident.
+
+# Environment files (never commit a real .env; only src/.env.example ships)
+.env
+.env.local
+.env.*.local
+
+# Cryptographic keys & signing material
+*.pem
+*.key
+*.pub
+*.crt
+
+# OS / IDE overheads
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

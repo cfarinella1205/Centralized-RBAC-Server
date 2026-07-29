@@ -1,0 +1,16 @@
+This project's "deployable" artifact is the Docker Compose stack itself —
+there is no separate installer or standalone build output beyond the
+container images that `docker compose up --build` produces from
+Code/src/auth-server/inline.Dockerfile and
+Code/src/mock-downstream/inline.Dockerfile.
+
+To produce and inspect the built images without starting the stack:
+
+    cd ../src
+    docker compose build
+    docker images | grep -E "auth-server|mock-downstream"
+
+There is intentionally no separate compiled binary or installer shipped in
+this folder: the Dockerfiles ARE the reproducible build. See
+../Installation_Guide.md for the full boot sequence.
+

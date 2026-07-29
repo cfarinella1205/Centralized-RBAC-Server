@@ -1,0 +1,88 @@
+# Explicit project name so containers, networks, and volumes are labelled
+# rbac-identity-* rather than inheriting the "src" directory name.
+name: rbac-identity
+
+# db-net: isolated back-tier network for Database <-> Auth Engine communication.
+# auth-net: front-tier network for Auth Engine <-> Mock Downstream validation calls.
+networks:
+  db-net:
+    driver: bridge
+  auth-net:
+    driver: bridge
+
+# postgres_rbac_data: persistent storage volume for the normalized RBAC tables.
+volumes:
+  postgres_rbac_data:
+    driver: local
+
+services:
+  # --- DATABASE LAYER (Guilherme) ---
+  db:
+    image: ${DB_IMAGE:-postgres:15-alpine}
+    container_name: rbac_secure_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_rbac_data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d
+    networks:
+      - db-net
+    expose:
+      - "${DB_PORT}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # --- CORE AUTHENTICATION SERVER (Carson) ---
+  auth-server:
+    build:
+      context: ./auth-server
+      dockerfile: inline.Dockerfile
+    container_name: auth_engine_server
+    restart: unless-stopped
+    ports:
+      - "${AUTH_SERVER_PORT}:${AUTH_SERVER_PORT}"
+    environment:
+      - PORT=${AUTH_SERVER_PORT}
+      - DB_HOST=${DB_HOST}
+      - DB_PORT=${DB_PORT}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME}
+      - TOKEN_TTL_SECONDS=${TOKEN_TTL_SECONDS}
+      - PRIVATE_KEY_PATH=/etc/identity/keys/private.pem
+    volumes:
+      - ./security-tools/secure-storage:/etc/identity/keys:ro
+    networks:
+      - db-net
+      - auth-net
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # --- MOCK DOWNSTREAM RESOURCE SERVER ---
+  mock-downstream:
+    build:
+      context: ./mock-downstream
+      dockerfile: inline.Dockerfile
+    container_name: mock_resource_downstream
+    restart: unless-stopped
+    ports:
+      - "${MOCK_APP_PORT}:${MOCK_APP_PORT}"
+    environment:
+      - PORT=${MOCK_APP_PORT}
+      # Derived from AUTH_SERVER_PORT so the two cannot drift apart: changing
+      # the auth server's port (see Installation_Guide.md troubleshooting)
+      # automatically repoints this service at it. Set AUTH_SERVER_VALIDATE_URL
+      # explicitly in .env only to target an auth server outside this stack.
+      - AUTH_SERVER_VALIDATE_URL=${AUTH_SERVER_VALIDATE_URL:-http://auth-server:${AUTH_SERVER_PORT}/v1/validate}
+      - REQUIRED_PERMISSION=${REQUIRED_PERMISSION:-identity:write}
+    networks:
+      - auth-net
+    depends_on:
+      - auth-server

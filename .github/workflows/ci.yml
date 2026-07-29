@@ -1,0 +1,69 @@
+# Minimal CI pipeline (KPR6) for the Centralized RBAC & Identity Management Server.
+#
+# Scope, deliberately kept small for a five-week-sprint academic capstone:
+#   1. Build both Go services (auth-server, mock-downstream) to catch
+#      compile errors before they reach main.
+#   2. Run `go vet` on both modules as a lightweight static-analysis gate.
+#   3. Validate docker-compose.yml itself (`docker compose config`) against
+#      a placeholder .env, so a broken Compose file fails CI, not a teammate's
+#      laptop.
+#
+# Explicitly out of scope for this term: automated integration tests against
+# a live Postgres container, image publishing/registry push, and deployment
+# automation. See Documents/Project_Documentation.docx §7.5 for the reasoning.
+
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch: {}
+
+jobs:
+  build-and-vet:
+    name: Build & vet Go services
+    runs-on: ubuntu-latest
+    strategy:
+      # Report both services independently; a failure in one should not mask
+      # the other's result by cancelling it.
+      fail-fast: false
+      matrix:
+        service: [auth-server, mock-downstream]
+    defaults:
+      run:
+        # The Go modules live under src/, not the repository root.
+        working-directory: src/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          # mock-downstream has no third-party dependencies and therefore no
+          # go.sum, which setup-go's default dependency cache requires. The
+          # builds take seconds, so skip caching rather than emit a warning.
+          cache: false
+
+      - name: go build
+        run: go build ./...
+
+      - name: go vet
+        run: go vet ./...
+
+  validate-compose:
+    name: Validate docker-compose config
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # docker-compose.yml and .env.example both live under src/.
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create placeholder .env
+        run: cp .env.example .env
+
+      - name: docker compose config
+        run: docker compose config --quiet

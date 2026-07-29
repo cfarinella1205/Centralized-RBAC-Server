@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centralized RBAC — Live Demo</title>
+<style>
+  :root {
+    --navy: #081e3f;        /* FIU primary */
+    --navy-2: #0d2a54;
+    --panel: #0f2748;
+    --panel-2: #12315a;
+    --line: #1f3f6b;
+    --gold: #b6862c;        /* FIU gold */
+    --gold-soft: #d8b25a;
+    --ink: #e8eefb;
+    --muted: #9db2d4;
+    --green: #2f9e5f;
+    --green-soft: #86efac;
+    --green-bg: #0f3a24;
+    --red: #d3455b;
+    --red-soft: #fca5a5;
+    --red-bg: #431520;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    max-width: 980px; margin: 0 auto; padding: 0 20px 60px;
+    background: radial-gradient(1200px 500px at 50% -200px, #103063 0%, var(--navy) 55%) fixed;
+    color: var(--ink); line-height: 1.5; font-size: 16px;
+  }
+
+  /* ---------- Header / branding ---------- */
+  header {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 22px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 26px;
+  }
+  /* KFSCIS OFFICIAL LOGO — remove this <img> line to drop the logo entirely. */
+  header img.logo { height: 46px; width: auto; }
+  .title-block { flex: 1 1 320px; }
+  .title-block h1 { font-size: 1.4rem; margin: 0; letter-spacing: .2px; }
+  .title-block .sub { color: var(--muted); font-size: .92rem; margin-top: 3px; }
+  .disclaimer {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(182,134,44,.14); border: 1px solid var(--gold);
+    color: var(--gold-soft); font-size: .74rem; font-weight: 600;
+    padding: 6px 11px; border-radius: 999px; white-space: nowrap;
+  }
+  .disclaimer::before { content: "▲"; font-size: .6rem; }
+
+  /* ---------- Architecture flow strip ---------- */
+  .flow {
+    display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 16px; margin-bottom: 18px;
+  }
+  .flow .node {
+    flex: 1 1 160px; text-align: center; padding: 10px 8px;
+    background: var(--navy-2); border: 1px solid var(--line); border-radius: 9px;
+  }
+  .flow .node .n-title { font-weight: 700; font-size: .84rem; }
+  .flow .node .n-desc { color: var(--muted); font-size: .74rem; margin-top: 3px; }
+  .flow .arrow { align-self: center; color: var(--gold); font-size: 1.1rem; padding: 0 2px; }
+
+  /* ---------- Live request log ---------- */
+  .log-panel {
+    background: #071733; border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 16px; margin-bottom: 26px;
+  }
+  .log-panel .log-head {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
+  }
+  .log-panel .log-head h3 {
+    font-size: .78rem; text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--muted); margin: 0; font-weight: 700;
+  }
+  .log-panel .log-head button { padding: 4px 10px; font-size: .72rem; }
+  #log-list {
+    list-style: none; margin: 0; padding: 0; max-height: 168px; overflow-y: auto;
+    font-family: ui-monospace, "Cascadia Code", monospace; font-size: .78rem;
+  }
+  #log-list li {
+    display: flex; gap: 10px; padding: 5px 4px; border-bottom: 1px solid rgba(255,255,255,.05);
+    align-items: baseline; flex-wrap: wrap;
+  }
+  #log-list li .t { color: var(--muted); flex: 0 0 auto; }
+  #log-list li .m { color: var(--gold-soft); flex: 0 0 auto; font-weight: 700; }
+  #log-list li .u { color: var(--ink); flex: 1 1 auto; min-width: 160px; }
+  #log-list li .s { flex: 0 0 auto; font-weight: 700; }
+  #log-list li .s.ok { color: var(--green-soft); }
+  #log-list li .s.bad { color: var(--red-soft); }
+  #log-list li .note { color: var(--muted); flex-basis: 100%; font-size: .74rem; padding-left: 68px; }
+  #log-empty { color: var(--muted); font-style: italic; font-size: .82rem; }
+
+  /* ---------- Panels ---------- */
+  h2.section { font-size: .78rem; text-transform: uppercase; letter-spacing: 1.4px;
+    color: var(--muted); margin: 30px 0 12px; display: flex; align-items: center; gap: 10px; }
+  h2.section .step-badge {
+    background: var(--gold); color: #1a1204; font-weight: 800; font-size: .72rem;
+    padding: 2px 8px; border-radius: 999px; letter-spacing: 0;
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px 20px;
+  }
+  .panel.attack { border-color: #6b2d3a; background: #1c0f16; }
+  .row { display: flex; gap: 10px; margin: 4px 0; flex-wrap: wrap; align-items: center; }
+
+  button {
+    background: var(--gold); color: #1a1204; border: none; font-weight: 700;
+    padding: 11px 18px; border-radius: 8px; cursor: pointer; font-size: .92rem;
+    transition: filter .12s, transform .05s;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+  button.ghost:hover { background: var(--navy-2); filter: none; }
+  button.danger { background: var(--red); color: #fff; }
+  button.danger:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ---------- Identity card ---------- */
+  .identity { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .avatar {
+    width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 800; font-size: 1.1rem; background: var(--navy-2); border: 1px solid var(--gold);
+    color: var(--gold-soft); flex: 0 0 auto;
+  }
+  .identity .who { flex: 1 1 auto; min-width: 180px; }
+  .identity .who .name { font-weight: 700; font-size: 1.05rem; }
+  .identity .who .uid { color: var(--muted); font-size: .8rem; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .chip {
+    font-size: .74rem; font-weight: 600; padding: 3px 9px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--navy-2); color: var(--ink);
+  }
+  .chip.role { border-color: var(--gold); color: var(--gold-soft); }
+  .chip.perm { font-family: ui-monospace, "Cascadia Code", monospace; }
+  .empty { color: var(--muted); font-style: italic; }
+
+  /* ---------- Result card ---------- */
+  .result { border-radius: 10px; padding: 16px 18px; border: 1px solid var(--line);
+    background: var(--navy-2); }
+  .result.granted { border-color: var(--green); background: var(--green-bg); }
+  .result.denied  { border-color: var(--red);   background: var(--red-bg); }
+  .result .verdict { display: flex; align-items: center; gap: 10px; font-weight: 800;
+    font-size: 1.2rem; letter-spacing: .4px; }
+  .result.granted .verdict { color: var(--green-soft); }
+  .result.denied  .verdict { color: var(--red-soft); }
+  .result .code {
+    font-family: ui-monospace, monospace; font-size: .82rem; font-weight: 700;
+    padding: 2px 8px; border-radius: 5px; background: rgba(0,0,0,.28);
+  }
+  .result .reason { margin-top: 8px; color: var(--ink); font-size: .92rem; }
+  .result .reason code { background: rgba(0,0,0,.3); padding: 1px 6px; border-radius: 4px;
+    font-size: .87rem; }
+  .result.small { padding: 12px 14px; }
+  .result.small .verdict { font-size: 1rem; }
+
+  .requirement { font-size: .84rem; color: var(--muted); margin: 10px 2px 0; }
+  .requirement code { color: var(--gold-soft); background: var(--navy-2);
+    padding: 1px 6px; border-radius: 4px; }
+
+  /* ---------- Reference table ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: .7rem;
+    letter-spacing: .8px; }
+  td code { font-family: ui-monospace, monospace; color: var(--gold-soft); }
+
+  /* ---------- Raw JSON (collapsible) ---------- */
+  details { margin-top: 12px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .82rem; user-select: none; }
+  details summary:hover { color: var(--ink); }
+  pre { background: #071733; border: 1px solid var(--line); padding: 13px; border-radius: 8px;
+    overflow-x: auto; font-size: .8rem; white-space: pre-wrap; word-break: break-word; margin-top: 8px; }
+
+  /* ---------- Attack panel ---------- */
+  .attack-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .attack-grid { grid-template-columns: 1fr; } }
+  .attack-card { background: var(--navy-2); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .attack-card h4 { margin: 0 0 6px; font-size: .88rem; }
+  .attack-card p { margin: 0 0 10px; color: var(--muted); font-size: .82rem; }
+  .compare-note {
+    margin-top: 14px; padding: 10px 14px; border-radius: 8px; font-size: .84rem;
+    background: rgba(182,134,44,.12); border: 1px solid var(--gold); color: var(--gold-soft);
+    display: none;
+  }
+
+  /* ---------- Connectivity check ---------- */
+  .conn-check { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: .82rem; }
+  .conn-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+  .conn-dot.ok { background: var(--green-soft); }
+  .conn-dot.bad { background: var(--red-soft); }
+
+  /* ---------- Config ---------- */
+  .config { color: var(--muted); font-size: .82rem; }
+  .config input { background: var(--navy-2); border: 1px solid var(--line); color: var(--ink);
+    padding: 5px 8px; border-radius: 5px; width: 190px; font-size: .8rem; }
+  footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: .78rem; text-align: center; }
+
+  /* ---------- Login modal ---------- */
+  #login-backdrop {
+    display: none; position: fixed; inset: 0; background: rgba(3,10,24,.72);
+    align-items: center; justify-content: center; z-index: 50; padding: 20px;
+  }
+  #login-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel-2); border: 1px solid var(--gold); border-radius: 14px;
+    width: 100%; max-width: 380px; padding: 26px 26px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  .modal h3 { margin: 0 0 4px; font-size: 1.15rem; }
+  .modal .target { color: var(--muted); font-size: .78rem; margin-bottom: 18px; font-family: ui-monospace, monospace; }
+  .modal label { display: block; font-size: .8rem; color: var(--muted); margin: 12px 0 5px; font-weight: 600; }
+  .modal input[type=text], .modal input[type=password] {
+    width: 100%; background: var(--navy-2); border: 1px solid var(--line); color: var(--ink);
+    padding: 10px 12px; border-radius: 8px; font-size: .95rem;
+  }
+  .modal .pw-row { position: relative; }
+  .modal .pw-row button.showhide {
+    position: absolute; right: 6px; top: 6px; background: transparent; color: var(--muted);
+    border: none; font-size: .72rem; font-weight: 600; padding: 6px 8px;
+  }
+  .modal .pw-row button.showhide:hover { color: var(--ink); }
+  .modal .modal-error {
+    display: none; margin-top: 12px; padding: 8px 12px; border-radius: 7px; font-size: .82rem;
+    background: var(--red-bg); border: 1px solid var(--red); color: var(--red-soft);
+  }
+  .modal .modal-status {
+    display: none; margin-top: 12px; font-size: .82rem; color: var(--gold-soft);
+  }
+  .modal .modal-actions { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; }
+</style>
+</head>
+<body>
+
+  <header>
+    <!-- KFSCIS OFFICIAL LOGO (professor-provided brand kit, Reverse-Horiz variant).
+         Delete this <img> to remove branding; the disclaimer badge below stays. -->
+    <img class="logo" src="kfscis-logo.svg"
+         alt="FIU Knight Foundation School of Computing and Information Sciences">
+    <div class="title-block">
+      <h1>Centralized RBAC &amp; Identity Server</h1>
+      <div class="sub">Live access-control demo — RS256 JWT · role → permission enforcement</div>
+    </div>
+    <span class="disclaimer">Student Capstone Project · Not an official FIU system</span>
+  </header>
+
+  <!-- Architecture flow: helps judges see the integration at a glance -->
+  <div class="flow">
+    <div class="node">
+      <div class="n-title">① Browser</div>
+      <div class="n-desc">this demo page</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="node">
+      <div class="n-title">② Auth Server</div>
+      <div class="n-desc">verifies password, signs RS256 JWT with roles + permissions</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="node">
+      <div class="n-title">③ Downstream Service</div>
+      <div class="n-desc">re-validates token, checks required permission</div>
+    </div>
+  </div>
+
+  <!-- Live request log: makes every network call visible, so it's obvious this is a
+       real running server and not a canned UI state machine. -->
+  <div class="log-panel">
+    <div class="log-head">
+      <h3>Live request log — real HTTP calls, in order</h3>
+      <button class="ghost" onclick="clearLog()">Clear log</button>
+    </div>
+    <div id="log-empty">No requests yet. Every login, validation, and resource call will appear here as it happens.</div>
+    <ul id="log-list"></ul>
+  </div>
+
+  <!-- STEP 1 : authenticate -->
+  <h2 class="section"><span class="step-badge">Step 1</span> Authenticate</h2>
+  <div class="panel">
+    <div class="row">
+      <button onclick="openLoginModal('admin')">Log in as admin</button>
+      <button onclick="openLoginModal('viewer')">Log in as viewer</button>
+      <button class="ghost" onclick="clearToken()">Log out</button>
+    </div>
+
+    <div id="identity-empty" class="empty" style="margin-top:14px;">Not logged in.</div>
+    <div id="identity-card" class="identity" style="display:none; margin-top:14px;">
+      <div class="avatar" id="id-avatar">–</div>
+      <div class="who">
+        <div class="name" id="id-name">–</div>
+        <div class="uid" id="id-uid">–</div>
+        <div class="chips" id="id-roles"></div>
+        <div class="chips" id="id-perms"></div>
+      </div>
+    </div>
+
+    <details id="claims-raw" style="display:none;">
+      <summary>Show raw token claims (verified /v1/validate response)</summary>
+      <pre id="claims-out"></pre>
+    </details>
+  </div>
+
+  <!-- STEP 2 : access a protected resource -->
+  <h2 class="section"><span class="step-badge">Step 2</span> Request a protected resource</h2>
+  <div class="panel">
+    <div class="row">
+      <button id="access-btn" onclick="accessResource()" disabled>Access protected resource</button>
+    </div>
+    <div class="requirement">
+      The downstream resource requires permission <code id="req-perm">identity:write</code>.
+      <span id="req-eval"></span>
+    </div>
+
+    <div id="result-empty" class="empty" style="margin-top:14px;">No request yet.</div>
+    <div id="result-card" class="result" style="display:none; margin-top:14px;">
+      <div class="verdict"><span id="verdict-text">–</span><span class="code" id="verdict-code">–</span></div>
+      <div class="reason" id="verdict-reason">–</div>
+    </div>
+
+    <details id="resource-raw" style="display:none;">
+      <summary>Show raw downstream response</summary>
+      <pre id="resource-out"></pre>
+    </details>
+  </div>
+
+  <!-- STEP 3 : red-team panel — the two failure modes side by side -->
+  <h2 class="section"><span class="step-badge">Step 3</span> Try to break it</h2>
+  <div class="panel attack">
+    <p class="requirement" style="margin-top:0;">
+      Two different ways to get rejected — one is a completely different user,
+      one is a forged copy of a real admin token. Run both and compare the responses below.
+    </p>
+    <div class="attack-grid">
+      <div class="attack-card">
+        <h4>① No token at all</h4>
+        <p>Simulates a caller who never logged in — no <code>Authorization</code> header sent.</p>
+        <button class="ghost" onclick="attemptNoToken()">Send request with no token</button>
+        <div id="attack-none-empty" class="empty" style="margin-top:12px; font-size:.82rem;">Not run yet.</div>
+        <div id="attack-none-card" class="result small" style="display:none; margin-top:12px;">
+          <div class="verdict"><span id="attack-none-text">–</span><span class="code" id="attack-none-code">–</span></div>
+          <div class="reason" id="attack-none-reason" style="font-size:.82rem;">–</div>
+        </div>
+      </div>
+      <div class="attack-card">
+        <h4>② Tampered admin token</h4>
+        <p>Takes a real, previously-issued admin token and flips one character in its signature before sending it — a forged/altered credential, not a missing one.</p>
+        <button class="danger" id="tamper-btn" onclick="attemptTamperedToken()" disabled>Send request with tampered token</button>
+        <div class="requirement" id="tamper-hint" style="margin-top:8px;">Log in as admin at least once this session to enable this.</div>
+        <div id="attack-tamper-empty" class="empty" style="margin-top:12px; font-size:.82rem;">Not run yet.</div>
+        <div id="attack-tamper-card" class="result small" style="display:none; margin-top:12px;">
+          <div class="verdict"><span id="attack-tamper-text">–</span><span class="code" id="attack-tamper-code">–</span></div>
+          <div class="reason" id="attack-tamper-reason" style="font-size:.82rem;">–</div>
+        </div>
+      </div>
+    </div>
+    <div class="compare-note" id="compare-note"></div>
+  </div>
+
+  <!-- Reference : data-driven RBAC model -->
+  <h2 class="section">RBAC model (seeded in Postgres, not hardcoded)</h2>
+  <div class="panel">
+    <table>
+      <thead><tr><th>User</th><th>Role</th><th>Permission granted</th></tr></thead>
+      <tbody>
+        <tr><td>admin</td><td><code>cluster_security_admin</code></td><td><code>identity:write</code></td></tr>
+        <tr><td>viewer</td><td><code>read_only_viewer</code></td><td><code>identity:read</code></td></tr>
+      </tbody>
+    </table>
+    <div class="requirement" style="margin-top:12px;">
+      Roles and permissions are resolved live from the
+      <code>user_role_bindings</code> → <code>role_permission_bindings</code> join —
+      adding a role or permission is a data change, not a code change.
+    </div>
+  </div>
+
+  <footer>
+    Summer 2026 KFSCIS Virtual Showcase · Student capstone demonstration.
+    Uses the FIU/KFSCIS name and logo for showcase context only; not affiliated with,
+    endorsed by, or representing any production FIU system.
+  </footer>
+
+  <div class="row config" style="margin-top:24px; justify-content:center;">
+    Auth server <input id="auth-url" value="http://localhost:8080">
+    Downstream <input id="mock-url" value="http://localhost:8081">
+    <button class="ghost" onclick="checkConnectivity()">Check both servers</button>
+  </div>
+  <div class="conn-check" id="conn-check" style="justify-content:center;">
+    <span><span class="conn-dot" id="conn-dot-auth"></span>Auth server</span>
+    <span><span class="conn-dot" id="conn-dot-mock"></span>Downstream service</span>
+  </div>
+
+  <!-- Login modal: shows the actual credentials being submitted to the auth server,
+       so it's visually unambiguous this is a real login against a running service. -->
+  <div id="login-backdrop" onclick="if(event.target===this) closeLoginModal()">
+    <div class="modal">
+      <h3 id="modal-title">Sign in — Auth Server</h3>
+      <div class="target" id="modal-target">POST http://localhost:8080/v1/login</div>
+
+      <form id="login-form" onsubmit="return handleModalSubmit(event)">
+        <label for="modal-username">Username</label>
+        <input type="text" id="modal-username" autocomplete="off">
+
+        <label for="modal-password">Password</label>
+        <div class="pw-row">
+          <input type="password" id="modal-password" autocomplete="off">
+          <button type="button" class="showhide" onclick="toggleModalPassword()">Show</button>
+        </div>
+
+        <div class="modal-error" id="modal-error"></div>
+        <div class="modal-status" id="modal-status"></div>
+
+        <div class="modal-actions">
+          <button type="button" class="ghost" onclick="closeLoginModal()">Cancel</button>
+          <button type="submit" id="modal-submit">Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script>
+  let currentToken = null;
+  let currentPerms = [];
+  let adminTokenForAttack = null;   // last real admin token issued this session, used by the tamper demo
+
+  function authUrl() { return document.getElementById('auth-url').value.replace(/\/$/, ''); }
+  function mockUrl() { return document.getElementById('mock-url').value.replace(/\/$/, ''); }
+  const $ = id => document.getElementById(id);
+
+  const PRESETS = {
+    admin:  { username: 'admin',  password: 'ChangeMe123!' },
+    viewer: { username: 'viewer', password: 'ViewOnly456!' }
+  };
+
+  // ---------------- Live request log ----------------
+  const requestLog = [];
+  function logRequest(method, url, status, note) {
+    requestLog.unshift({ time: new Date().toLocaleTimeString(), method, url, status, note });
+    if (requestLog.length > 15) requestLog.pop();
+    renderLog();
+  }
+  function clearLog() { requestLog.length = 0; renderLog(); }
+  function renderLog() {
+    const list = $('log-list');
+    const empty = $('log-empty');
+    if (!requestLog.length) {
+      empty.style.display = 'block';
+      list.innerHTML = '';
+      return;
+    }
+    empty.style.display = 'none';
+    list.innerHTML = requestLog.map(e => {
+      const ok = typeof e.status === 'number' && e.status >= 200 && e.status < 300;
+      const statusLabel = typeof e.status === 'number' ? e.status : e.status;
+      return '<li>' +
+        '<span class="t">' + e.time + '</span>' +
+        '<span class="m">' + e.method + '</span>' +
+        '<span class="u">' + e.url + '</span>' +
+        '<span class="s ' + (ok ? 'ok' : 'bad') + '">' + statusLabel + '</span>' +
+        (e.note ? '<span class="note">' + e.note + '</span>' : '') +
+        '</li>';
+    }).join('');
+  }
+
+  // ---------------- Login modal ----------------
+  function openLoginModal(role) {
+    const preset = PRESETS[role] || { username: '', password: '' };
+    $('modal-title').textContent = 'Sign in — Auth Server (' + role + ')';
+    $('modal-target').textContent = 'POST ' + authUrl() + '/v1/login';
+    $('modal-username').value = preset.username;
+    $('modal-password').value = preset.password;
+    $('modal-password').type = 'password';
+    $('modal-error').style.display = 'none';
+    $('modal-status').style.display = 'none';
+    $('modal-submit').disabled = false;
+    $('modal-submit').textContent = 'Sign In';
+    $('login-backdrop').classList.add('open');
+    setTimeout(() => $('modal-username').focus(), 0);
+  }
+  function closeLoginModal() {
+    $('login-backdrop').classList.remove('open');
+  }
+  function toggleModalPassword() {
+    const field = $('modal-password');
+    const btn = document.querySelector('.showhide');
+    if (field.type === 'password') { field.type = 'text'; btn.textContent = 'Hide'; }
+    else { field.type = 'password'; btn.textContent = 'Show'; }
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('login-backdrop').classList.contains('open')) closeLoginModal();
+  });
+  async function handleModalSubmit(event) {
+    event.preventDefault();
+    const username = $('modal-username').value.trim();
+    const password = $('modal-password').value;
+    $('modal-error').style.display = 'none';
+    $('modal-status').style.display = 'block';
+    $('modal-status').textContent = 'Authenticating…';
+    $('modal-submit').disabled = true;
+    try {
+      await doLogin(username, password);
+    } finally {
+      $('modal-submit').disabled = false;
+    }
+    return false;
+  }
+
+  function renderChips(container, items, cls) {
+    container.innerHTML = '';
+    (items || []).forEach(v => {
+      const s = document.createElement('span');
+      s.className = 'chip ' + cls;
+      s.textContent = v;
+      container.appendChild(s);
+    });
+  }
+
+  function updateRequirementEval() {
+    const req = $('req-perm').textContent.trim();
+    const span = $('req-eval');
+    if (!currentToken) { span.textContent = ''; return; }
+    if (currentPerms.includes(req)) {
+      span.innerHTML = '&nbsp;✓ current user <b>has</b> it → expect <b>GRANTED</b>.';
+      span.style.color = 'var(--green-soft)';
+    } else {
+      span.innerHTML = '&nbsp;✗ current user <b>lacks</b> it → expect <b>DENIED (403)</b>.';
+      span.style.color = 'var(--red-soft)';
+    }
+  }
+
+  // Core login flow — called by the modal's Sign In button. Two real HTTP calls:
+  // 1) POST /v1/login  (credentials -> signed JWT)
+  // 2) GET  /v1/validate (confirm the token the server just issued, and read claims back)
+  async function doLogin(username, password) {
+    try {
+      const res = await fetch(authUrl() + '/v1/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      logRequest('POST', authUrl() + '/v1/login', res.status, res.ok ? 'credentials accepted' : (data.error || 'login rejected'));
+
+      if (!res.ok) {
+        $('modal-status').style.display = 'none';
+        $('modal-error').style.display = 'block';
+        $('modal-error').textContent = 'Login failed: ' + (data.error || res.status) + ' — try again or Cancel.';
+        return;
+      }
+      currentToken = data.token;
+
+      $('modal-status').textContent = 'Verifying token…';
+
+      // Confirm with the auth server's own verification endpoint, then render claims.
+      const vRes = await fetch(authUrl() + '/v1/validate', {
+        headers: { Authorization: 'Bearer ' + currentToken }
+      });
+      const vData = await vRes.json();
+      logRequest('GET', authUrl() + '/v1/validate', vRes.status, vRes.ok ? 'token verified' : 'validation failed');
+
+      const claims = vData.claims || {};
+      currentPerms = claims.permissions || [];
+
+      if (username === 'admin' && res.ok) {
+        adminTokenForAttack = currentToken;
+        $('tamper-btn').disabled = false;
+        $('tamper-hint').style.display = 'none';
+      }
+
+      $('id-avatar').textContent = (claims.username || username).slice(0, 1).toUpperCase();
+      $('id-name').textContent = claims.username || username;
+      $('id-uid').textContent = 'user_id ' + (claims.user_id ?? '?');
+      renderChips($('id-roles'), claims.roles && claims.roles.length ? claims.roles : ['(no roles)'], 'role');
+      renderChips($('id-perms'), currentPerms.length ? currentPerms : ['(no permissions)'], 'perm');
+      $('claims-out').textContent = JSON.stringify(vData, null, 2);
+
+      $('identity-empty').style.display = 'none';
+      $('identity-card').style.display = 'flex';
+      $('claims-raw').style.display = 'block';
+      $('access-btn').disabled = false;
+
+      // reset step 2
+      $('result-card').style.display = 'none';
+      $('result-empty').style.display = 'block';
+      $('resource-raw').style.display = 'none';
+      updateRequirementEval();
+
+      closeLoginModal();
+    } catch (e) {
+      $('modal-status').style.display = 'none';
+      $('modal-error').style.display = 'block';
+      $('modal-error').textContent = 'Error reaching auth server: ' + e;
+    }
+  }
+
+  function clearToken() {
+    currentToken = null;
+    currentPerms = [];
+    $('identity-card').style.display = 'none';
+    $('identity-empty').style.display = 'block';
+    $('identity-empty').textContent = 'Not logged in.';
+    $('claims-raw').style.display = 'none';
+    $('result-card').style.display = 'none';
+    $('result-empty').style.display = 'block';
+    $('resource-raw').style.display = 'none';
+    $('access-btn').disabled = true;
+    $('req-eval').textContent = '';
+  }
+
+  async function accessResource() {
+    if (!currentToken) return;
+    try {
+      const res = await fetch(mockUrl() + '/resource', {
+        headers: { Authorization: 'Bearer ' + currentToken }
+      });
+      const data = await res.json();
+      const ok = res.ok;
+      logRequest('GET', mockUrl() + '/resource', res.status, ok ? 'access granted' : (data.error || 'access denied'));
+
+      const card = $('result-card');
+      card.className = 'result ' + (ok ? 'granted' : 'denied');
+      $('verdict-text').textContent = ok ? 'ACCESS GRANTED' : 'ACCESS DENIED';
+      $('verdict-code').textContent = 'HTTP ' + res.status;
+
+      let reason;
+      if (ok) {
+        reason = 'The downstream service re-validated the token and confirmed the required permission.';
+      } else if (res.status === 403) {
+        reason = 'Token is valid, but this user is missing the required permission '
+               + '<code>' + $('req-perm').textContent.trim() + '</code>. RBAC denied the request.';
+      } else if (res.status === 401) {
+        reason = 'Token missing, invalid, or expired — rejected before any permission check.';
+      } else {
+        reason = data.error || ('Request returned HTTP ' + res.status + '.');
+      }
+      $('verdict-reason').innerHTML = reason;
+      $('resource-out').textContent = 'HTTP ' + res.status + '\n' + JSON.stringify(data, null, 2);
+
+      $('result-empty').style.display = 'none';
+      card.style.display = 'block';
+      $('resource-raw').style.display = 'block';
+    } catch (e) {
+      const card = $('result-card');
+      card.className = 'result denied';
+      $('verdict-text').textContent = 'ERROR';
+      $('verdict-code').textContent = '—';
+      $('verdict-reason').textContent = 'Error reaching downstream service: ' + e;
+      $('result-empty').style.display = 'none';
+      card.style.display = 'block';
+    }
+  }
+
+  // ---------------- Step 3: red-team panel ----------------
+  let lastNoneReason = null;
+  let lastTamperReason = null;
+
+  function renderAttackCard(prefix, ok, status, reasonHtml) {
+    $(prefix + '-empty').style.display = 'none';
+    const card = $(prefix + '-card');
+    card.style.display = 'block';
+    card.className = 'result small ' + (ok ? 'granted' : 'denied');
+    $(prefix + '-text').textContent = ok ? 'ACCESS GRANTED' : 'ACCESS DENIED';
+    $(prefix + '-code').textContent = 'HTTP ' + status;
+    $(prefix + '-reason').innerHTML = reasonHtml;
+  }
+
+  function maybeShowCompareNote() {
+    if (!lastNoneReason || !lastTamperReason) return;
+    const note = $('compare-note');
+    if (lastNoneReason === lastTamperReason) {
+      note.style.display = 'block';
+      note.innerHTML = '✓ Same HTTP status, same message, both times: <code>' + lastNoneReason + '</code>. ' +
+        'A forged admin token and having no token at all are treated identically — the server fails closed ' +
+        'and never hints at why a token was rejected.';
+    } else {
+      note.style.display = 'block';
+      note.innerHTML = 'Responses differed: no-token → <code>' + lastNoneReason + '</code>, tampered → <code>' + lastTamperReason + '</code>.';
+    }
+  }
+
+  async function attemptNoToken() {
+    try {
+      const res = await fetch(mockUrl() + '/resource'); // no Authorization header at all
+      const data = await res.json();
+      logRequest('GET', mockUrl() + '/resource', res.status, 'attack sim: no token');
+      const reason = data.error || ('HTTP ' + res.status);
+      lastNoneReason = reason;
+      renderAttackCard('attack-none', res.ok, res.status, reason);
+      maybeShowCompareNote();
+    } catch (e) {
+      renderAttackCard('attack-none', false, '—', 'Error reaching downstream service: ' + e);
+    }
+  }
+
+  function tamperToken(token) {
+    const parts = token.split('.');
+    if (parts.length !== 3) return token + 'x'; // fallback: just corrupt it somehow
+    let sig = parts[2];
+    const i = 0;
+    const flipped = sig[i] === 'A' ? 'B' : 'A';
+    parts[2] = flipped + sig.slice(1);
+    return parts.join('.');
+  }
+
+  async function attemptTamperedToken() {
+    if (!adminTokenForAttack) return;
+    const forged = tamperToken(adminTokenForAttack);
+    try {
+      const res = await fetch(mockUrl() + '/resource', {
+        headers: { Authorization: 'Bearer ' + forged }
+      });
+      const data = await res.json();
+      logRequest('GET', mockUrl() + '/resource', res.status, 'attack sim: tampered admin token');
+      const reason = data.error || ('HTTP ' + res.status);
+      lastTamperReason = reason;
+      renderAttackCard('attack-tamper', res.ok, res.status, reason);
+      maybeShowCompareNote();
+    } catch (e) {
+      renderAttackCard('attack-tamper', false, '—', 'Error reaching downstream service: ' + e);
+    }
+  }
+
+  // ---------------- Connectivity check ----------------
+  async function checkConnectivity() {
+    const authDot = $('conn-dot-auth');
+    const mockDot = $('conn-dot-mock');
+    authDot.className = 'conn-dot';
+    mockDot.className = 'conn-dot';
+
+    try {
+      const r = await fetch(authUrl() + '/healthz');
+      authDot.className = 'conn-dot ' + (r.ok ? 'ok' : 'bad');
+      logRequest('GET', authUrl() + '/healthz', r.status, 'connectivity check');
+    } catch (e) {
+      authDot.className = 'conn-dot bad';
+    }
+
+    try {
+      // No Authorization header on purpose: even a 401 JSON response proves the
+      // downstream container is up and answering. This only checks reachability,
+      // not security.
+      const r = await fetch(mockUrl() + '/resource');
+      mockDot.className = 'conn-dot ' + (r.status ? 'ok' : 'bad');
+      logRequest('GET', mockUrl() + '/resource', r.status, 'connectivity check (401 here = reachable, not a security result)');
+    } catch (e) {
+      mockDot.className = 'conn-dot bad';
+    }
+  }
+</script>
+</body>
+</html>

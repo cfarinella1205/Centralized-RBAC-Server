@@ -1,0 +1,38 @@
+# Dependencies & Environments
+.env
+.env.local
+.env.*.local
+dist/
+bin/
+obj/
+
+# Runtime Storage & Dynamic Volumes
+postgres_rbac_data/
+.pids
+*.pid
+*.seed
+*.pid.lock
+
+# Cryptographic Keys & Sensitive Signatures
+*.pem
+*.key
+*.pub
+*.crt
+/security-tools/secure-storage/*
+!/security-tools/secure-storage/.gitkeep
+
+# OS / IDE Overheads
+.DS_Store
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# Language Specific Compilations
+auth-server/auth-server
+mock-downstream/mock-downstream
+__pycache__/
+*.py[cod]
